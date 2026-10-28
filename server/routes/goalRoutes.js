@@ -1,11 +1,13 @@
 import express from "express";
 import { getGoals, createGoal, updateGoal, deleteGoal } from "../controllers/goalController.js";
+import { verifyToken } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
-router.get("/", getGoals);          
-router.post("/", createGoal);       
-router.put("/:id", updateGoal);     
-router.delete("/:id", deleteGoal);  
+// Hanya gunakan satu set rute yang sudah diproteksi oleh verifyToken
+router.get("/", verifyToken, getGoals);          
+router.post("/", verifyToken, createGoal);       
+router.put("/:id", verifyToken, updateGoal);     
+router.delete("/:id", verifyToken, deleteGoal);  
 
 export default router;

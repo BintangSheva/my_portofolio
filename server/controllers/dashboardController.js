@@ -3,7 +3,8 @@ import Goal from "../models/Goal.js";
 
 export const getDashboardData = async (req, res) => {
   try {
-    const { userId } = req.query;
+    // Contoh ideal (mengambil otomatis dari token)
+const userId = req.user.id;
 
     // 1. Cek User ID
     console.log("-------------------------------------------------");

@@ -1,17 +1,16 @@
 import express from "express";
 import { getTransaction, createTransaction, deleteTransaction, updateTransaction } from "../controllers/transactionController.js";
-
-// Tarik fungsi K_Means yang baru dari MLController
 import { analyzeFinancialProfile } from "../controllers/MLController.js";
+import { verifyToken } from "../middleware/authMiddleware.js"; // 1. Impor middleware pengaman
 
 const router = express.Router();
 
-router.get("/", getTransaction);
-router.post("/", createTransaction);
-router.delete("/:id", deleteTransaction);
-router.put("/:id", updateTransaction);
+// 2. Pasang verifyToken di setiap endpoint transaksi & analisis ML
+router.get("/", verifyToken, getTransaction);
+router.post("/", verifyToken, createTransaction);
+router.delete("/:id", verifyToken, deleteTransaction);
+router.put("/:id", verifyToken, updateTransaction);
 
-// Ganti fungsi lamanya pakai fungsi K-Means yang asli
-router.get("/analyze/:userId", analyzeFinancialProfile);
+router.get("/analyze/:userId", verifyToken, analyzeFinancialProfile);
 
 export default router;
