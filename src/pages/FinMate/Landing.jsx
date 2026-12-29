@@ -16,12 +16,12 @@ const Landing = () => {
 
         {/* Headline Utama */}
         <h1 className="hero-title">
-          Asisten keuangan cerdas <br/> bertenaga AI.
+          Asisten keuangan pribadi <br/> yang simpel & terarah.
         </h1>
 
         {/* Subtitle */}
         <p className="hero-subtitle">
-          Kami menganalisis pola pengeluaranmu (Boros/Hemat) secara real-time menggunakan Machine Learning K-Means agar kamu bisa mencapai kebebasan finansial.
+          Catat pemasukan dan pengeluaranmu secara real-time, pantau rasio tabungan, dan wujudkan target finansialmu dengan lebih teratur.
         </p>
 
         {/* Tombol CTA */}
@@ -37,7 +37,7 @@ const Landing = () => {
 
       {/* FOOTER (Bagian Bawah Putih) */}
       <footer className="landing-footer">
-        <p>© 2025 FinMate Project. Built with MERN Stack + ML. Designed for Financial Freedom.</p>
+        <p>© 2025 FinMate Project. Built with MERN Stack. Designed for Financial Freedom.</p>
       </footer>
 
     </div>

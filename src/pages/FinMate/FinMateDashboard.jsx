@@ -156,55 +156,23 @@ const FinMateDashboard = () => {
     if(amountInputRef.current) amountInputRef.current.focus();
   };
 
-  // === 6. AI ANALYZE ===
-  const handleAnalyze = async () => {
-    try {
-      const monthNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-      const namaBulan = monthNames[selectedMonth];
-      
-      Swal.fire({
-        title: `Menganalisa ${namaBulan}...`,
-        text: 'AI sedang bekerja, mohon tunggu sebentar 🧠',
-        allowOutsideClick: false,
-        didOpen: () => { Swal.showLoading(); }
-      });
-
-      const res = await fetch(`http://localhost:5000/api/transactions/analyze/${userId}?month=${selectedMonth}&year=${selectedYear}`);
-      const data = await res.json();
-
-      if (res.ok) {
-        Swal.fire({
-            icon: 'success',
-            title: 'Analisa Selesai!',
-            html: `Status Bulan <b>${namaBulan}</b>: <br/> <h2>${data.cluster}</h2>`,
-            confirmButtonColor: '#10b981'
-        });
-        fetchRealData(); 
-      } else {
-        Swal.fire({ icon: 'error', title: 'Gagal', text: data.message || "Terjadi kesalahan pada AI." });
-      }
-    } catch (err) {
-      Swal.fire({ icon: 'error', title: 'Error Koneksi', text: 'Gagal menghubungi server AI.' });
-    }
-  };
-
   // === CONFIG UI ===
-  const getStatusConfig = (label) => {
-    const safeLabel = label || "New Member";
-    if (safeLabel.includes("No Activity") || safeLabel.includes("New Member") || safeLabel.includes("Hibernating")) {
-        return { text: "NO ACTIVITY", icon: "💤", color: "#64748b", textColor: "white", desc: "Belum ada transaksi bulan ini." };
+  const savingRatio = totalIncome > 0 ? Math.round((currentMonthBalance / totalIncome) * 100) : 0;
+
+  const getStatusConfig = () => {
+    if (totalIncome === 0 && totalExpense === 0) {
+      return { text: "NO ACTIVITY", icon: "💤", color: "#64748b", textColor: "white", desc: "Belum ada transaksi bulan ini." };
     }
-    if (safeLabel.includes("Hemat") || safeLabel.includes("Saver")) {
-        return { text: "RICH SAVER", icon: "💎", color: "#10b981", textColor: "white", desc: "Mantap! Pertahankan gaya hidup hematmu." };
+    if (savingRatio >= 30) {
+      return { text: "HEALTHY SAVER", icon: "💎", color: "#10b981", textColor: "white", desc: "Mantap! Pertahankan kebiasaan menabungmu." };
     }
-    if (safeLabel.includes("Boros") || safeLabel.includes("Spender")) {
-        return { text: "BIG SPENDER", icon: "🔥", color: "#ef4444", textColor: "white", desc: "Warning! Pengeluaranmu besar." };
+    if (savingRatio < 10) {
+      return { text: "HIGH SPENDING", icon: "🔥", color: "#ef4444", textColor: "white", desc: "Perhatian! Pengeluaranmu mendekati atau melebihi pemasukan." };
     }
-    return { text: "BALANCED", icon: "⚖️", color: "#f59e0b", textColor: "white", desc: "Keuangan stabil, tetap waspada." };
+    return { text: "BALANCED", icon: "⚖️", color: "#f59e0b", textColor: "white", desc: "Keuangan stabil, terus jaga ritme pengeluaranmu." };
   };
 
-  const statusConfig = getStatusConfig(userProfile?.clusterLabel || "New Member");
-  const savingRatio = totalIncome > 0 ? ((currentMonthBalance / totalIncome) * 100).toFixed(0) : 0;
+  const statusConfig = getStatusConfig();
   const formatRupiah = (num) => "Rp " + Number(num).toLocaleString('id-ID');
 
   const chartData = [
@@ -241,7 +209,7 @@ const FinMateDashboard = () => {
             color: statusConfig.textColor, 
         }}>
             <div>
-              <p style={{ fontWeight: 800, fontSize: '0.85rem', opacity: 0.9, margin:0 }}>FINMATE AI STATUS</p>
+              <p style={{ fontWeight: 800, fontSize: '0.85rem', opacity: 0.9, margin:0 }}>FINMATE FINANCIAL STATUS</p>
               <h1 className="status-label">{statusConfig.text} {statusConfig.icon}</h1>
               <p style={{fontSize:'1rem', opacity:0.9, fontStyle:'italic'}}>{statusConfig.desc}</p>
             </div>
@@ -378,17 +346,8 @@ const FinMateDashboard = () => {
             </div>
         </div>
 
-        {/* AI BUTTON & INPUT */}
+        {/* INPUT TRANSAKSI */}
         <div style={{ paddingBottom: '3rem' }}>
-            
-            {/* KARTU AI ENGINE (Udah disesuaikan margin & paddingnya) */}
-            <div style={{ background: 'white', padding: '24px', margin: '0 24px 24px 24px', borderRadius: '24px', textAlign: 'center', boxShadow: '0 8px 20px rgba(0,0,0,0.02)' }}>
-                <h3 style={{ marginBottom: '1rem', color: '#2d6a4f', fontSize: '1.1rem', fontWeight: '700' }}>AI Intelligent Engine 🧠</h3>
-                <button onClick={handleAnalyze} className="btn-submit" style={{ backgroundColor: '#10b981', margin: 0, width: '100%' }}>
-                  RE-ANALYZE GAYA HIDUP 🚀
-                </button>
-            </div>
-
             {/* KARTU CATAT TRANSAKSI BARU */}
             <section className="input-section">
                 <h3 style={{ textAlign: 'center', marginBottom: '1.5rem', color: '#2d6a4f' }}>Catat Transaksi Baru 📝</h3>

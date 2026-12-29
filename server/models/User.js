@@ -19,15 +19,6 @@ const UserSchema = new mongoose.Schema(
             required: true,
             min: 5,
         },
-        // --- TAMBAHAN BARU: Wadah buat hasil AI ---
-        ratio: {
-            type: Number,
-            default: 0, // Biar pas baru daftar nggak NaN
-        },
-        clusterLabel: {
-            type: String,
-            default: "Waiting",
-        },
     },
     {timestamps: true} 
 );

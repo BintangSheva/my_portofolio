@@ -22,8 +22,6 @@ export const register = async (req, res) => {
       name,
       email,
       password: hashedPassword,
-      clusterLabel: "New Member 🌱", // Default label AI
-      ratio: 0
     });
 
     const savedUser = await newUser.save();
@@ -100,12 +98,6 @@ export const resetUserData = async (req, res) => {
     
     // Hapus semua goals milik user ini
     await Goal.deleteMany({ userId: id });
-
-    // Reset status AI User jadi nol
-    await User.findByIdAndUpdate(id, { 
-        clusterLabel: "New Member 🌱", 
-        ratio: 0 
-    });
 
     res.status(200).json({ message: "Data berhasil di-reset bersih! ✨" });
   } catch (error) {

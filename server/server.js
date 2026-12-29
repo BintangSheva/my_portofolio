@@ -3,7 +3,6 @@ import dotenv from "dotenv";
 import mongoose from "mongoose";
 import cors from "cors";
 import transactionRoutes from "./routes/transactionRoutes.js";
-import MLRoutes from "./routes/MLRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js"
 import goalRoutes from "./routes/goalRoutes.js"; // 👈 Tambah ini
@@ -16,7 +15,6 @@ app.use(express.json());
 
 // ROUTES
 app.use("/api/transactions", transactionRoutes);
-app.use("/api/ml", MLRoutes);
 app.use("/api/auth", authRoutes); // <--- Daftar User
 
 

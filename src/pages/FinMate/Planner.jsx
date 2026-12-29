@@ -4,7 +4,6 @@ import "./Planner.css"; // Pastikan import CSS ini ada!
 
 const Planner = () => {
   const [goals, setGoals] = useState([]);
-  const [userProfile, setUserProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   
   // State Form Input
@@ -22,11 +21,8 @@ const Planner = () => {
       if (!userId) return;
       const resGoals = await fetch(`http://localhost:5000/api/goals?userId=${userId}`);
       const dataGoals = await resGoals.json();
-      const resProfile = await fetch(`http://localhost:5000/api/auth/profile/${userId}`);
-      const dataProfile = await resProfile.json();
 
       if (resGoals.ok) setGoals(dataGoals);
-      if (resProfile.ok) setUserProfile(dataProfile.user || dataProfile);
     } catch (err) { console.error(err); } 
     finally { setLoading(false); }
   };
@@ -35,8 +31,8 @@ const Planner = () => {
 
   // === OTAK STRATEGI (LOGIKA) ===
   const handleStrategy = (goal) => {
-    const aiStatus = userProfile?.clusterLabel || "Balanced"; 
     const gap = goal.targetAmount - goal.currentAmount;
+    const progressRatio = goal.targetAmount > 0 ? goal.currentAmount / goal.targetAmount : 0;
     
     if (gap <= 0) {
         setStrategyModal({
@@ -58,37 +54,37 @@ const Planner = () => {
     let advice = "";
     let instrument = "";
 
-    // LOGIKA MATRIX (Sama kayak tadi, cuma output ke Modal)
+    // LOGIKA MATRIX BERDASARKAN KATEGORI & PROGRES TABUNGAN
     if (category === "lifestyle") {
         strategyTitle = "The Latte Factor";
         icon = "☕";
-        if (aiStatus.includes("Spender") || aiStatus.includes("Boros")) {
-            advice = `⚠️ AI mendeteksi kamu Boros. Kurangi 1 gelas kopi/jajan per hari. Alihkan uang jajan itu langsung ke sini!`;
+        if (progressRatio < 0.3) {
+            advice = `☕ Progres masih awal. Kurangi 1 pengeluaran jajan/kopi harian dan alihkan langsung ke pos target ini!`;
             instrument = "Bank Jago / Seabank (Pocket)";
         } else {
-            advice = `✅ Gaya hidupmu Hemat. Pakai rumus 50/30/20. Ambil dari pos 'Keinginan' (30%) kamu.`;
+            advice = `✅ Progres sudah berjalan baik! Pakai aturan 50/30/20 dan sisihkan dari pos 'Keinginan' (30%) kamu.`;
             instrument = "Reksadana Pasar Uang";
         }
     } 
     else if (category === "emergency") {
         strategyTitle = "Liquidity First";
         icon = "🛡️";
-        if (aiStatus.includes("Spender")) {
-            advice = `🚨 PRIORITAS UTAMA! Jangan mikir beli barang dulu sebelum ini kumpul minimal 3x gaji.`;
-            instrument = "Emas Digital (Liquid)";
+        if (progressRatio < 0.5) {
+            advice = `🚨 PRIORITAS UTAMA! Fokus penuhi dana darurat secara bertahap sebelum menambah pengeluaran non-esensial.`;
+            instrument = "Emas Digital / Tabungan Terpisah";
         } else {
-            advice = `🛡️ Jangan tumpuk di bank (kalah sama inflasi). Pindahkan ke instrumen liquid berbunga.`;
-            instrument = "Reksadana Pendapatan Tetap";
+            advice = `🛡️ Dana daruratmu sudah mulai kuat. Simpan di instrumen yang mudah dicairkan namun tetap berbunga.`;
+            instrument = "Reksadana Pasar Uang / Pendapatan Tetap";
         }
     }
     else if (category === "future") {
         strategyTitle = "Compound Interest";
         icon = "📈";
-        if (aiStatus.includes("Saver") || aiStatus.includes("Hemat")) {
-            advice = `💎 Uangmu banyak 'nganggur'. Manfaatkan waktu panjang untuk bunga berbunga.`;
-            instrument = "Saham Bluechip (BBCA/BBRI)";
+        if (progressRatio >= 0.5) {
+            advice = `💎 Progres jangka panjangmu solid! Manfaatkan horizon waktu panjang untuk efek bunga berbunga.`;
+            instrument = "Saham Bluechip / Reksadana Indeks";
         } else {
-            advice = `🌱 Pakai fitur 'Autodebit' tiap gajian biar gak kerasa berat nabung jangka panjang.`;
+            advice = `🌱 Gunakan metode setor rutin tiap gajian agar target masa depan terkumpul konsisten tanpa terasa berat.`;
             instrument = "Obligasi Negara (ORI/SBR)";
         }
     }

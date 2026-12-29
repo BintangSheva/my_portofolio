@@ -1,13 +1,5 @@
 import Transaction from "../models/Transaction.js";
-import User from "../models/User.js"; 
 import mongoose from "mongoose";
-import { spawn } from "child_process";
-import path from "path";
-import { fileURLToPath } from "url";
-
-// --- KONFIGURASI PATH ---
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 // ==========================================
 // 1. AMBIL DATA (GET)
@@ -77,7 +69,3 @@ export const updateTransaction = async (req, res) => {
     res.status(400).json({ message: error.message });
   }
 };
-
-// ==========================================
-// 5. ANALISA AI (PYTHON K-MEANS) - DENGAN FILTER BULAN 📅
-// ==========================================
