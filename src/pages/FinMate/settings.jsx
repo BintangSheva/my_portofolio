@@ -53,7 +53,7 @@ const Settings = () => {
   // 3. FUNGSI RESET DATA (HAPUS SEMUA)
   const handleResetData = async () => {
     const confirm = window.confirm(
-      "⚠️ PERINGATAN KERAS!\n\nSemua Transaksi & Target Mimpi akan DIHAPUS PERMANEN.\nStatus AI akan kembali ke 'New Member'.\n\nAnda yakin mau mulai dari nol?"
+      "⚠️ PERINGATAN KERAS!\n\nSemua Transaksi & Target Mimpi akan DIHAPUS PERMANEN.\nStatus akun akan kembali ke awal.\n\nAnda yakin mau mulai dari nol?"
     );
 
     if (confirm) {
@@ -66,7 +66,7 @@ const Settings = () => {
           alert("✨ Data berhasil di-reset! Kembali bersih seperti baru.");
           window.location.href = "/dashboard"; // Lempar balik ke dashboard
         }
-      } catch (err) {
+      } catch {
         alert("Gagal reset data.");
       }
     }
@@ -118,7 +118,7 @@ const Settings = () => {
             <h3>🚨 Danger Zone</h3>
           </div>
           <div className="danger-text">
-            <p><strong>Reset Data:</strong> Menghapus semua riwayat transaksi, target planner, dan reset status AI. Tindakan ini tidak bisa dibatalkan.</p>
+            <p><strong>Reset Data:</strong> Menghapus semua riwayat transaksi dan target planner Anda. Tindakan ini tidak bisa dibatalkan.</p>
           </div>
           
           <button onClick={handleResetData} className="btn-danger">

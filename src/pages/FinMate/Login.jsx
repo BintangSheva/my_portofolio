@@ -46,9 +46,8 @@ export default function Login() {
         // ❌ HAPUS YANG INI (Bikin error karena gak refresh):
         // navigate("/dashboard"); 
 
-        // ✅ GANTI JADI INI (Paksa Reload Halaman):
-        // Perhatikan ada '/my_portofolio' karena lu pake basename di App.jsx
-        window.location.href = "/my_portofolio/dashboard"; 
+        // Redirect ke halaman dashboard
+        window.location.href = "/dashboard"; 
 
       } else {
         setError(data.message || "Email atau Password salah");

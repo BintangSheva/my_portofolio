@@ -71,7 +71,7 @@ export default function Register() {
                   Kelola Keuangan<br />Jadi Lebih Cerdas.
                 </h1>
                 <p style={{fontSize: '16px', lineHeight:'1.6', maxWidth:'80%'}}>
-                  Bergabunglah dengan AI FinMate untuk mendeteksi pola borosmu 
+                  Bergabunglah dengan FinMate untuk memantau pola pengeluaranmu 
                   dan capai kebebasan finansial hari ini.
                 </p>
               </div>
