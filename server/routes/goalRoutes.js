@@ -4,10 +4,12 @@ import { verifyToken } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
-// Hanya gunakan satu set rute yang sudah diproteksi oleh verifyToken
-router.get("/", verifyToken, getGoals);          
-router.post("/", verifyToken, createGoal);       
-router.put("/:id", verifyToken, updateGoal);     
-router.delete("/:id", verifyToken, deleteGoal);  
+// Proteksi seluruh endpoint goals dengan verifyToken
+router.use(verifyToken);
+
+router.get("/", getGoals);
+router.post("/", createGoal);
+router.put("/:id", updateGoal);
+router.delete("/:id", deleteGoal);
 
 export default router;

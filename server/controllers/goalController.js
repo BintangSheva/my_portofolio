@@ -1,44 +1,68 @@
+import mongoose from "mongoose";
 import Goal from "../models/Goal.js";
+
+const ALLOWED_UPDATE_FIELDS = [
+  "title",
+  "targetAmount",
+  "currentAmount",
+  "deadline",
+  "category",
+  "color",
+  "icon",
+];
+
+const getAuthUserId = (req) => {
+  const rawId = req.user?.id ?? req.user?._id ?? req.user?.userId;
+  if (!rawId) return null;
+  const id = String(rawId).trim();
+  return mongoose.isValidObjectId(id) ? id : null;
+};
 
 // 1. AMBIL SEMUA MIMPI (Get)
 export const getGoals = async (req, res) => {
   try {
-    const { userId } = req.query;
-    console.log("🔍 GET Goals Request untuk UserID:", userId); // Log request masuk
+    const authUserId = getAuthUserId(req);
+    if (!authUserId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
 
-    const goals = await Goal.find({ userId: userId });
-    console.log("✅ Berhasil ambil data goals:", goals.length, "items");
-    
+    const goals = await Goal.find({ userId: authUserId });
     res.status(200).json(goals);
   } catch (error) {
-    console.error("❌ ERROR di getGoals:", error); // 👈 INI PENTING BIAR MUNCUL DI TERMINAL
+    console.error("❌ ERROR di getGoals:", error);
     res.status(500).json({ message: error.message });
   }
 };
 
 // 2. BUAT MIMPI BARU (Create)
 export const createGoal = async (req, res) => {
-  console.log("🔥 MASUK createGoal! Data:", req.body); // Log data masuk
-
-  const { userId, title, targetAmount, deadline, color, icon } = req.body;
-
   try {
-    const newGoal = new Goal({
-      userId, 
-      title, 
-      targetAmount, 
-      currentAmount: 0, 
-      deadline, 
-      color, 
-      icon
-    });
-    
+    const authUserId = getAuthUserId(req);
+    if (!authUserId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { title, targetAmount, deadline, category, color, icon } = body;
+
+    const goalData = {
+      userId: authUserId,
+      title,
+      targetAmount,
+      currentAmount: 0,
+    };
+
+    if (deadline !== undefined) goalData.deadline = deadline;
+    if (category !== undefined) goalData.category = category;
+    if (color !== undefined) goalData.color = color;
+    if (icon !== undefined) goalData.icon = icon;
+
+    const newGoal = new Goal(goalData);
     const savedGoal = await newGoal.save();
-    console.log("💾 SUKSES Simpan ke Database:", savedGoal); // Log kalau sukses
-    
+
     res.status(201).json(savedGoal);
   } catch (error) {
-    console.error("❌ ERROR di createGoal:", error); // 👈 INI PENTING BIAR MUNCUL DI TERMINAL
+    console.error("❌ ERROR di createGoal:", error);
     res.status(400).json({ message: error.message });
   }
 };
@@ -46,35 +70,62 @@ export const createGoal = async (req, res) => {
 // 3. UPDATE / NABUNG (Put)
 export const updateGoal = async (req, res) => {
   try {
-    const { currentAmount, addAmount } = req.body;
-    //addAmount = Uang yang baru dimasukin (misal 50.000)
+    const authUserId = getAuthUserId(req);
+    if (!authUserId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
 
-    // kalau cuma update data biasa (tanpa nabung), pakai logika lama
-    if (addAmount === undifined ) {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: "ID goal tidak valid" });
+    }
+
+    const goal = await Goal.findById(req.params.id);
+    if (!goal) {
+      return res.status(404).json({ message: "Goal tidak ditemukan" });
+    }
+
+    if (goal.userId.toString() !== authUserId) {
+      return res.status(403).json({ message: "Akses ditolak" });
+    }
+
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { addAmount } = body;
+
+    // kalau cuma update data biasa (tanpa nabung), gunakan allowlist field
+    if (addAmount === undefined) {
+      const updates = {};
+      for (const field of ALLOWED_UPDATE_FIELDS) {
+        if (Object.prototype.hasOwnProperty.call(body, field) && body[field] !== undefined) {
+          updates[field] = body[field];
+        }
+      }
+
+      if (Object.keys(updates).length === 0) {
+        return res.status(400).json({ message: "Tidak ada field valid untuk diperbarui" });
+      }
+
       const updated = await Goal.findByIdAndUpdate(
-        req.params.id,
-        { $set: req.body },
-        { new: true }
+        goal._id,
+        { $set: updates },
+        { new: true, runValidators: true }
       );
       return res.status(200).json(updated);
     }
 
     // kalau ada addAmount, berarti lagi nabung
-    const goal = await Goal.findById(req.params.id);
+    const parsedAddAmount = Number(addAmount);
+    if (!Number.isFinite(parsedAddAmount) || parsedAddAmount < 0.01) {
+      return res.status(400).json({ message: "Nominal tabungan tidak valid" });
+    }
 
-    // update total
-    goal.currentAmount = Number(goal.currentAmount) + Number(addAmount);
-
-    // cata sejarah
-    goal.history.push ({
-      amount: Number(addAmount),
-      date: new Date()
+    goal.currentAmount = Number(goal.currentAmount) + parsedAddAmount;
+    goal.history.push({
+      amount: parsedAddAmount,
+      date: new Date(),
     });
-    await goal.save(); // Simpan perubahan
-    
-    console.log(`📈 User nabung Rp ${addAmount}. Total skrg: ${goal.currentAmount}`);
-    res.status(200).json(goal);
+    await goal.save();
 
+    res.status(200).json(goal);
   } catch (error) {
     console.error("❌ ERROR di updateGoal:", error);
     res.status(400).json({ message: error.message });
@@ -84,7 +135,25 @@ export const updateGoal = async (req, res) => {
 // 4. HAPUS MIMPI (Delete)
 export const deleteGoal = async (req, res) => {
   try {
-    await Goal.findByIdAndDelete(req.params.id);
+    const authUserId = getAuthUserId(req);
+    if (!authUserId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: "ID goal tidak valid" });
+    }
+
+    const goal = await Goal.findById(req.params.id);
+    if (!goal) {
+      return res.status(404).json({ message: "Goal tidak ditemukan" });
+    }
+
+    if (goal.userId.toString() !== authUserId) {
+      return res.status(403).json({ message: "Akses ditolak" });
+    }
+
+    await Goal.deleteOne({ _id: goal._id, userId: authUserId });
     res.status(200).json({ message: "Goal deleted successfully" });
   } catch (error) {
     console.error("❌ ERROR di deleteGoal:", error);
