@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Sidebar from "./Sidebar";
 import { useNavigate } from "react-router-dom"; // Buat pindah halaman pas logout
 import "./Settings.css";
@@ -11,39 +11,98 @@ const Settings = () => {
   const userId = localStorage.getItem("userId");
   const navigate = useNavigate();
 
+  const redirectToLogin = useCallback(() => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("userId");
+    localStorage.removeItem("activeUser");
+    navigate("/login", { replace: true });
+  }, [navigate]);
+
+  const handleHttpError = useCallback(async (res, fallbackMessage) => {
+    let message = fallbackMessage;
+    try {
+      const errData = await res.json();
+      if (errData?.message) message = errData.message;
+    } catch (parseErr) {
+      console.error("Gagal membaca respons error:", parseErr);
+    }
+
+    if (res.status === 401) {
+      redirectToLogin();
+      return;
+    }
+    if (res.status === 403) {
+      alert(message || "Akses ditolak.");
+      return;
+    }
+    if (res.status === 404) {
+      alert(message || "User tidak ditemukan.");
+      return;
+    }
+    alert(message);
+  }, [redirectToLogin]);
+
   // 1. AMBIL DATA USER
   useEffect(() => {
     const fetchUser = async () => {
+      const token = localStorage.getItem("token");
+      if (!token || !userId) {
+        redirectToLogin();
+        return;
+      }
+
       try {
-        const res = await fetch(`http://localhost:5000/api/auth/profile/${userId}`);
-        const data = await res.json();
-        if (res.ok) {
-            setUser(data.user || data);
-            setNewName(data.user?.name || data.name);
+        const res = await fetch(`http://localhost:5000/api/auth/profile/${userId}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) {
+          await handleHttpError(res, "Gagal memuat profil.");
+          return;
         }
+        const data = await res.json();
+        const profile = data.user || data;
+        setUser(profile);
+        setNewName(profile.name || "");
       } catch (err) {
-        console.error(err);
+        console.error("Gagal memuat profil:", err);
       }
     };
     fetchUser();
-  }, [userId]);
+  }, [userId, redirectToLogin, handleHttpError]);
 
   // 2. FUNGSI GANTI NAMA
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
+    const token = localStorage.getItem("token");
+    if (!token || !userId) {
+      redirectToLogin();
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await fetch(`http://localhost:5000/api/auth/profile/${userId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ name: newName }),
       });
 
-      if (res.ok) {
-        alert("✅ Nama berhasil diupdate!");
-        window.location.reload(); // Refresh biar sidebar juga berubah
+      if (!res.ok) {
+        await handleHttpError(res, "Gagal update profil");
+        return;
       }
+
+      const updatedUser = await res.json();
+      if (updatedUser?.name) {
+        localStorage.setItem("activeUser", updatedUser.name);
+      }
+      alert("✅ Nama berhasil diupdate!");
+      window.location.reload(); // Refresh biar sidebar juga berubah
     } catch (err) {
+      console.error("Gagal update profil:", err);
       alert("Gagal update profil");
     } finally {
       setLoading(false);
@@ -57,16 +116,27 @@ const Settings = () => {
     );
 
     if (confirm) {
+      const token = localStorage.getItem("token");
+      if (!token || !userId) {
+        redirectToLogin();
+        return;
+      }
+
       try {
         const res = await fetch(`http://localhost:5000/api/auth/reset/${userId}`, {
           method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
         });
 
-        if (res.ok) {
-          alert("✨ Data berhasil di-reset! Kembali bersih seperti baru.");
-          window.location.href = "/dashboard"; // Lempar balik ke dashboard
+        if (!res.ok) {
+          await handleHttpError(res, "Gagal reset data.");
+          return;
         }
-      } catch {
+
+        alert("✨ Data berhasil di-reset! Kembali bersih seperti baru.");
+        window.location.href = "/dashboard"; // Lempar balik ke dashboard
+      } catch (err) {
+        console.error("Gagal reset data:", err);
         alert("Gagal reset data.");
       }
     }
@@ -76,9 +146,10 @@ const Settings = () => {
   const handleLogout = () => {
     const confirm = window.confirm("Yakin mau keluar?");
     if (confirm) {
-        localStorage.removeItem("userId"); // Hapus kunci masuk
-        localStorage.removeItem("token");
-        navigate("/"); // Tendang ke halaman Login/Home
+      localStorage.removeItem("userId"); // Hapus kunci masuk
+      localStorage.removeItem("token");
+      localStorage.removeItem("activeUser");
+      navigate("/"); // Tendang ke halaman Login/Home
     }
   };
 

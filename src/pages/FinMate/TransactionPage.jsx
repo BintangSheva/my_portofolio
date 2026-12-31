@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import Sidebar from "./Sidebar"; 
 import "./dashboard.css"; // Boleh dinyalain kalau mau stylenya ngikut dashboard
 
@@ -14,28 +15,77 @@ const Transactions = () => {
     name: "", amount: "", date: new Date().toISOString().split('T')[0], type: "expense"
   });
 
-  const userId = localStorage.getItem("userId");
+  const navigate = useNavigate();
+
+  const redirectToLogin = useCallback(() => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("userId");
+    localStorage.removeItem("activeUser");
+    navigate("/login", { replace: true });
+  }, [navigate]);
+
+  const handleHttpError = useCallback(async (res, fallbackMessage) => {
+    let message = fallbackMessage;
+    try {
+      const errData = await res.json();
+      if (errData?.message) message = errData.message;
+    } catch (parseErr) {
+      console.error("Gagal membaca respons error:", parseErr);
+    }
+
+    if (res.status === 401) {
+      redirectToLogin();
+      return;
+    }
+    if (res.status === 403) {
+      alert(message || "Akses ditolak.");
+      return;
+    }
+    if (res.status === 404) {
+      alert(message || "Transaksi tidak ditemukan.");
+      return;
+    }
+    alert(message);
+  }, [redirectToLogin]);
 
   // 1. AMBIL DATA
-  const fetchTransactions = async () => {
+  const fetchTransactions = useCallback(async () => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setLoading(false);
+      redirectToLogin();
+      return;
+    }
+
     try {
-      const res = await fetch(`http://localhost:5000/api/transactions?userId=${userId}`);
-      const data = await res.json();
-      if (res.ok) {
-        // Urutkan dari yang terbaru
-        setTransactions(data.sort((a, b) => new Date(b.date) - new Date(a.date)));
+      const res = await fetch("http://localhost:5000/api/transactions", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        await handleHttpError(res, "Gagal memuat data transaksi.");
+        return;
       }
-    } catch (err) { console.error(err); } 
-    finally { setLoading(false); }
-  };
+      const data = await res.json();
+      setTransactions(data.sort((a, b) => new Date(b.date) - new Date(a.date)));
+    } catch (err) {
+      console.error("Gagal memuat transaksi:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [redirectToLogin, handleHttpError]);
 
   useEffect(() => {
-    if (userId) fetchTransactions();
-  }, [userId]);
+    fetchTransactions();
+  }, [fetchTransactions]);
 
   // 2. HANDLE SUBMIT (Bisa SIMPAN atau UPDATE) 🧠
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const token = localStorage.getItem("token");
+    if (!token) {
+      redirectToLogin();
+      return;
+    }
     
     // Cek: Ini lagi Edit atau Bikin Baru?
     const url = editId 
@@ -47,19 +97,26 @@ const Transactions = () => {
     try {
       const response = await fetch(url, {
         method: method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...formData, userId }),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(formData),
       });
 
-      if (response.ok) {
-        alert(editId ? "Data Berhasil Direvisi! ✨" : "Transaksi Berhasil Disimpan! 💾");
-        setFormData({ name: "", amount: "", date: new Date().toISOString().split('T')[0], type: "expense" }); // Reset Form
-        setEditId(null); // Keluar dari mode edit
-        fetchTransactions(); // Refresh List
-      } else {
-        alert("Gagal menyimpan data");
+      if (!response.ok) {
+        await handleHttpError(response, "Gagal menyimpan data");
+        return;
       }
-    } catch (err) { alert("Error connecting to server"); }
+
+      alert(editId ? "Data Berhasil Direvisi! ✨" : "Transaksi Berhasil Disimpan! 💾");
+      setFormData({ name: "", amount: "", date: new Date().toISOString().split('T')[0], type: "expense" }); // Reset Form
+      setEditId(null); // Keluar dari mode edit
+      fetchTransactions(); // Refresh List
+    } catch (err) {
+      console.error("Error connecting to server:", err);
+      alert("Error connecting to server");
+    }
   };
 
   // 3. FUNGSI KLIK TOMBOL EDIT ✏️
@@ -78,8 +135,26 @@ const Transactions = () => {
   // 4. FUNGSI HAPUS
   const handleDelete = async (id) => {
     if (!window.confirm("Yakin hapus permanen?")) return;
-    await fetch(`http://localhost:5000/api/transactions/${id}`, { method: "DELETE" });
-    fetchTransactions();
+    const token = localStorage.getItem("token");
+    if (!token) {
+      redirectToLogin();
+      return;
+    }
+
+    try {
+      const res = await fetch(`http://localhost:5000/api/transactions/${id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        await handleHttpError(res, "Gagal menghapus transaksi.");
+        return;
+      }
+      fetchTransactions();
+    } catch (err) {
+      console.error("Gagal menghapus transaksi:", err);
+      alert("Error connecting to server");
+    }
   };
 
   // 5. TOMBOL BATAL EDIT

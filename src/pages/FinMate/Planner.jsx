@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import "./Planner.css"; // Pastikan import CSS ini ada!
 
@@ -13,21 +14,70 @@ const Planner = () => {
   // State Modal (Pop Up)
   const [strategyModal, setStrategyModal] = useState(null);
 
-  const userId = localStorage.getItem("userId");
+  const navigate = useNavigate();
+
+  const redirectToLogin = useCallback(() => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("userId");
+    localStorage.removeItem("activeUser");
+    navigate("/login", { replace: true });
+  }, [navigate]);
+
+  const handleHttpError = useCallback(async (res, fallbackMessage) => {
+    let message = fallbackMessage;
+    try {
+      const errData = await res.json();
+      if (errData?.message) message = errData.message;
+    } catch (parseErr) {
+      console.error("Gagal membaca respons error:", parseErr);
+    }
+
+    if (res.status === 401) {
+      redirectToLogin();
+      return;
+    }
+    if (res.status === 403) {
+      alert(message || "Akses ditolak.");
+      return;
+    }
+    if (res.status === 404) {
+      alert(message || "Target tidak ditemukan.");
+      return;
+    }
+    alert(message);
+  }, [redirectToLogin]);
 
   // === FETCH DATA ===
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setLoading(false);
+      redirectToLogin();
+      return;
+    }
+
     try {
-      if (!userId) return;
-      const resGoals = await fetch(`http://localhost:5000/api/goals?userId=${userId}`);
+      const resGoals = await fetch("http://localhost:5000/api/goals", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!resGoals.ok) {
+        await handleHttpError(resGoals, "Gagal memuat data target.");
+        return;
+      }
+
       const dataGoals = await resGoals.json();
+      setGoals(dataGoals);
+    } catch (err) {
+      console.error("Gagal memuat goals:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [redirectToLogin, handleHttpError]);
 
-      if (resGoals.ok) setGoals(dataGoals);
-    } catch (err) { console.error(err); } 
-    finally { setLoading(false); }
-  };
-
-  useEffect(() => { fetchData(); }, [userId]);
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   // === OTAK STRATEGI (LOGIKA) ===
   const handleStrategy = (goal) => {
@@ -103,30 +153,95 @@ const Planner = () => {
   // CRUD Functions
   const handleAddGoal = async (e) => {
     e.preventDefault();
+    const token = localStorage.getItem("token");
+    if (!token) {
+      redirectToLogin();
+      return;
+    }
+
     try {
       const res = await fetch("http://localhost:5000/api/goals", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...newGoal, userId, currentAmount: 0 }),
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          title: newGoal.title,
+          targetAmount: Number(newGoal.targetAmount),
+          category: newGoal.category,
+        }),
       });
-      if (res.ok) { fetchData(); setIsAdding(false); setNewGoal({ title: "", targetAmount: "", category: "lifestyle" }); }
-    } catch (err) { }
+      if (!res.ok) {
+        await handleHttpError(res, "Gagal menambahkan target.");
+        return;
+      }
+      fetchData();
+      setIsAdding(false);
+      setNewGoal({ title: "", targetAmount: "", category: "lifestyle" });
+    } catch (err) {
+      console.error("Gagal menambahkan goal:", err);
+      alert("Gagal terhubung ke server.");
+    }
   };
 
   const handleDelete = async (id) => {
     if (!window.confirm("Hapus target ini?")) return;
-    await fetch(`http://localhost:5000/api/goals/${id}`, { method: "DELETE" });
-    fetchData();
+    const token = localStorage.getItem("token");
+    if (!token) {
+      redirectToLogin();
+      return;
+    }
+
+    try {
+      const res = await fetch(`http://localhost:5000/api/goals/${id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        await handleHttpError(res, "Gagal menghapus target.");
+        return;
+      }
+      fetchData();
+    } catch (err) {
+      console.error("Gagal menghapus goal:", err);
+      alert("Gagal terhubung ke server.");
+    }
   };
 
   const handleAddMoney = async (goal) => {
     const amount = prompt(`Tabung berapa untuk '${goal.title}'?`);
     if (!amount) return;
-    const updatedAmount = (goal.currentAmount || 0) + parseInt(amount);
-    await fetch(`http://localhost:5000/api/goals/${goal._id}`, {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentAmount: updatedAmount }),
-    });
-    fetchData();
+    const parsedAmount = Number(amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount < 0.01) {
+      alert("Nominal tabungan tidak valid.");
+      return;
+    }
+
+    const token = localStorage.getItem("token");
+    if (!token) {
+      redirectToLogin();
+      return;
+    }
+
+    try {
+      const res = await fetch(`http://localhost:5000/api/goals/${goal._id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ addAmount: parsedAmount }),
+      });
+      if (!res.ok) {
+        await handleHttpError(res, "Gagal menambah tabungan.");
+        return;
+      }
+      fetchData();
+    } catch (err) {
+      console.error("Gagal menambah tabungan:", err);
+      alert("Gagal terhubung ke server.");
+    }
   };
 
   const formatRupiah = (num) => "Rp " + Number(num).toLocaleString("id-ID");

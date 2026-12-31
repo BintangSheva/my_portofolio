@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Sidebar from "./Sidebar"; 
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 // Pastikan install: npm install recharts
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts'; 
 import Swal from 'sweetalert2';
@@ -10,13 +10,12 @@ const FinMateDashboard = () => {
   // === STATE ===
   const [transactions, setTransactions] = useState([]);
   const [goals, setGoals] = useState([]); 
-  const [userProfile, setUserProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false); 
 
   // Filter Bulan
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth()); 
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedYear] = useState(new Date().getFullYear());
 
   // 👇 STATE FORM BARU (Ada Category)
   const [newTrans, setNewTrans] = useState({
@@ -28,7 +27,38 @@ const FinMateDashboard = () => {
   });
 
   const amountInputRef = useRef(null);
-  const userId = localStorage.getItem("userId");
+  const navigate = useNavigate();
+
+  const redirectToLogin = useCallback(() => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("userId");
+    localStorage.removeItem("activeUser");
+    navigate("/login", { replace: true });
+  }, [navigate]);
+
+  const handleHttpError = useCallback(async (res, fallbackMessage) => {
+    let message = fallbackMessage;
+    try {
+      const errData = await res.json();
+      if (errData?.message) message = errData.message;
+    } catch (parseErr) {
+      console.error("Gagal membaca respons error:", parseErr);
+    }
+
+    if (res.status === 401) {
+      redirectToLogin();
+      return;
+    }
+    if (res.status === 403) {
+      Swal.fire({ icon: "error", title: "Akses ditolak", text: message || "Anda tidak memiliki izin." });
+      return;
+    }
+    if (res.status === 404) {
+      Swal.fire({ icon: "warning", title: "Tidak ditemukan", text: message || "Data tidak ditemukan." });
+      return;
+    }
+    Swal.fire({ icon: "error", title: "Oops...", text: message });
+  }, [redirectToLogin]);
 
   // === DATA KATEGORI (BIAR RAPI) ===
   const expenseCategories = ["Makanan", "Transport", "Belanja", "Hiburan", "Tagihan", "Kesehatan", "Pendidikan", "Lainnya"];
@@ -38,33 +68,42 @@ const FinMateDashboard = () => {
   const currentCategories = newTrans.type === "expense" ? expenseCategories : incomeCategories;
 
   // === 1. FETCH DATA ===
-  const fetchRealData = async () => {
-    if (!userId) return;
+  const fetchRealData = useCallback(async () => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setLoading(false);
+      redirectToLogin();
+      return;
+    }
+
+    const headers = { Authorization: `Bearer ${token}` };
 
     try {
-      const resProfile = await fetch(`http://localhost:5000/api/auth/profile/${userId}`);
-      const dataProfile = await resProfile.json();
-      
-      const resTrans = await fetch(`http://localhost:5000/api/transactions?userId=${userId}`);
+      const resTrans = await fetch("http://localhost:5000/api/transactions", { headers });
+      if (!resTrans.ok) {
+        await handleHttpError(resTrans, "Gagal memuat data transaksi.");
+        return;
+      }
       const dataTrans = await resTrans.json();
+      setTransactions(dataTrans);
 
-      const resGoals = await fetch(`http://localhost:5000/api/goals?userId=${userId}`);
+      const resGoals = await fetch("http://localhost:5000/api/goals", { headers });
+      if (!resGoals.ok) {
+        await handleHttpError(resGoals, "Gagal memuat data target.");
+        return;
+      }
       const dataGoals = await resGoals.json();
-
-      if (resProfile.ok) setUserProfile(dataProfile.user || dataProfile);
-      if (resTrans.ok) setTransactions(dataTrans);
-      if (resGoals.ok) setGoals(dataGoals);
-
+      setGoals(dataGoals);
     } catch (err) {
       console.error("Gagal konek:", err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [redirectToLogin, handleHttpError]);
 
   useEffect(() => {
     fetchRealData();
-  }, []);
+  }, [fetchRealData]);
 
   // === 2. LOGIKA HITUNG DUIT ===
   const monthlyTransactions = transactions.filter((t) => {
@@ -86,27 +125,40 @@ const FinMateDashboard = () => {
   // === 3. LOGIKA INPUT TRANSAKSI ===
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const token = localStorage.getItem("token");
+    if (!token) {
+      redirectToLogin();
+      return;
+    }
+
     try {
       const response = await fetch("http://localhost:5000/api/transactions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...newTrans, userId }), 
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(newTrans),
       });
 
-      if (response.ok) {
-        Swal.fire({
-          icon: 'success',
-          title: 'Berhasil!',
-          text: `Transaksi ${newTrans.category} disimpan 💾`,
-          showConfirmButton: false,
-          timer: 1500 
-        });
-        fetchRealData(); 
-        // Reset form
-        setNewTrans({ ...newTrans, name: "", amount: "", category: "Makanan" }); 
+      if (!response.ok) {
+        await handleHttpError(response, "Gagal menyimpan transaksi!");
+        return;
       }
-    } catch (err) { 
-        Swal.fire({ icon: 'error', title: 'Oops...', text: 'Gagal menyimpan transaksi!' });
+
+      Swal.fire({
+        icon: 'success',
+        title: 'Berhasil!',
+        text: `Transaksi ${newTrans.category} disimpan 💾`,
+        showConfirmButton: false,
+        timer: 1500 
+      });
+      fetchRealData(); 
+      // Reset form
+      setNewTrans({ ...newTrans, name: "", amount: "", category: "Makanan" }); 
+    } catch (err) {
+      console.error("Gagal menyimpan transaksi:", err);
+      Swal.fire({ icon: 'error', title: 'Oops...', text: 'Gagal menyimpan transaksi!' });
     }
   };
 
@@ -124,13 +176,25 @@ const FinMateDashboard = () => {
     });
 
     if (result.isConfirmed) {
+        const token = localStorage.getItem("token");
+        if (!token) {
+            redirectToLogin();
+            return;
+        }
+
         try {
-            const res = await fetch(`http://localhost:5000/api/transactions/${id}`, { method: 'DELETE' });
-            if (res.ok) {
-                Swal.fire('Terhapus!', 'Transaksi berhasil dihapus.', 'success');
-                fetchRealData(); 
+            const res = await fetch(`http://localhost:5000/api/transactions/${id}`, {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!res.ok) {
+                await handleHttpError(res, 'Gagal menghapus transaksi.');
+                return;
             }
+            Swal.fire('Terhapus!', 'Transaksi berhasil dihapus.', 'success');
+            fetchRealData(); 
         } catch (error) {
+            console.error("Gagal menghapus transaksi:", error);
             Swal.fire('Gagal', 'Terjadi kesalahan.', 'error');
         }
     }
