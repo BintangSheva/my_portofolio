@@ -4,8 +4,8 @@ import mongoose from "mongoose";
 import cors from "cors";
 import transactionRoutes from "./routes/transactionRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
-import dashboardRoutes from "./routes/dashboardRoutes.js"
-import goalRoutes from "./routes/goalRoutes.js"; // 👈 Tambah ini
+import dashboardRoutes from "./routes/dashboardRoutes.js";
+import goalRoutes from "./routes/goalRoutes.js";
 
 dotenv.config();
 const app = express();
@@ -15,19 +15,9 @@ app.use(express.json());
 
 // ROUTES
 app.use("/api/transactions", transactionRoutes);
-app.use("/api/auth", authRoutes); // <--- Daftar User
-
-
-// 👇 TAMBAHIN BARIS INI 👇
+app.use("/api/auth", authRoutes);
 app.use("/api/goals", goalRoutes);
-
 app.use("/api/dashboard", dashboardRoutes);
-
-// 👇 RUTE DARURAT (Cuma buat ngetes)
-app.post("/test-goals", (req, res) => {
-  console.log("✅ Rute Darurat Terpanggil!");
-  res.json({ message: "Server Hidup Bos!" });
-});
 
 // CONNECT DATABASE
 mongoose.connect(process.env.MONGO_URI)

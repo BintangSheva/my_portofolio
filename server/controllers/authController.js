@@ -15,7 +15,14 @@ const getAuthUserId = (req) => {
 // === 1. REGISTER (DAFTAR BARU) ===
 export const register = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const email = typeof body.email === "string" ? body.email.trim() : "";
+    const password = typeof body.password === "string" ? body.password : "";
+
+    if (!name || !email || !password) {
+      return res.status(400).json({ message: "Nama, email, dan password wajib diisi." });
+    }
 
     // Cek apakah email udah ada?
     const existingUser = await User.findOne({ email });
@@ -44,7 +51,13 @@ export const register = async (req, res) => {
 // === 2. LOGIN (MASUK) ===
 export const login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const email = typeof body.email === "string" ? body.email.trim() : "";
+    const password = typeof body.password === "string" ? body.password : "";
+
+    if (!email || !password) {
+      return res.status(400).json({ message: "Email dan password wajib diisi." });
+    }
 
     // Cari user berdasarkan email
     const user = await User.findOne({ email });

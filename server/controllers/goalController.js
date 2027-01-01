@@ -104,11 +104,14 @@ export const updateGoal = async (req, res) => {
         return res.status(400).json({ message: "Tidak ada field valid untuk diperbarui" });
       }
 
-      const updated = await Goal.findByIdAndUpdate(
-        goal._id,
+      const updated = await Goal.findOneAndUpdate(
+        { _id: goal._id, userId: authUserId },
         { $set: updates },
         { new: true, runValidators: true }
       );
+      if (!updated) {
+        return res.status(404).json({ message: "Goal tidak ditemukan" });
+      }
       return res.status(200).json(updated);
     }
 

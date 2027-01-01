@@ -2,12 +2,57 @@ import Transaction from "../models/Transaction.js";
 import mongoose from "mongoose";
 
 const ALLOWED_FIELDS = ["name", "amount", "date", "type", "category"];
+const ALLOWED_TYPES = ["income", "expense"];
 
 const getAuthUserId = (req) => {
   const rawId = req.user?.id ?? req.user?._id ?? req.user?.userId;
   if (!rawId) return null;
   const id = String(rawId).trim();
   return mongoose.isValidObjectId(id) ? id : null;
+};
+
+const validateTransactionFields = (input, { requireAll = false } = {}) => {
+  const sanitized = {};
+
+  if (requireAll || Object.prototype.hasOwnProperty.call(input, "name")) {
+    const name = typeof input.name === "string" ? input.name.trim() : "";
+    if (!name) {
+      return { error: "Nama transaksi wajib diisi" };
+    }
+    sanitized.name = name;
+  }
+
+  if (requireAll || Object.prototype.hasOwnProperty.call(input, "amount")) {
+    const amount = Number(input.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return { error: "Nominal transaksi harus berupa angka lebih dari 0" };
+    }
+    sanitized.amount = amount;
+  }
+
+  if (requireAll || Object.prototype.hasOwnProperty.call(input, "date")) {
+    const parsedDate = new Date(input.date);
+    if (!input.date || Number.isNaN(parsedDate.getTime())) {
+      return { error: "Tanggal transaksi tidak valid" };
+    }
+    sanitized.date = parsedDate;
+  }
+
+  if (requireAll || Object.prototype.hasOwnProperty.call(input, "type")) {
+    if (!ALLOWED_TYPES.includes(input.type)) {
+      return { error: "Tipe transaksi harus 'income' atau 'expense'" };
+    }
+    sanitized.type = input.type;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(input, "category") && input.category !== undefined) {
+    if (typeof input.category !== "string") {
+      return { error: "Kategori transaksi tidak valid" };
+    }
+    sanitized.category = input.category.trim() || "Lainnya";
+  }
+
+  return { data: sanitized };
 };
 
 // ==========================================
@@ -38,14 +83,12 @@ export const createTransaction = async (req, res) => {
     }
 
     const body = req.body && typeof req.body === "object" ? req.body : {};
-    const transactionData = { userId: authUserId };
-    for (const field of ALLOWED_FIELDS) {
-      if (Object.prototype.hasOwnProperty.call(body, field) && body[field] !== undefined) {
-        transactionData[field] = body[field];
-      }
+    const { data, error } = validateTransactionFields(body, { requireAll: true });
+    if (error) {
+      return res.status(400).json({ message: error });
     }
 
-    const newTransaction = new Transaction(transactionData);
+    const newTransaction = new Transaction({ ...data, userId: authUserId });
     await newTransaction.save();
     res.status(201).json(newTransaction);
   } catch (error) {
@@ -109,22 +152,31 @@ export const updateTransaction = async (req, res) => {
     }
 
     const body = req.body && typeof req.body === "object" ? req.body : {};
-    const updates = {};
+    const filtered = {};
     for (const field of ALLOWED_FIELDS) {
       if (Object.prototype.hasOwnProperty.call(body, field) && body[field] !== undefined) {
-        updates[field] = body[field];
+        filtered[field] = body[field];
       }
     }
 
-    if (Object.keys(updates).length === 0) {
+    if (Object.keys(filtered).length === 0) {
       return res.status(400).json({ message: "Tidak ada field valid untuk diperbarui" });
     }
 
-    const updatedTransaction = await Transaction.findByIdAndUpdate(
-      transaction._id,
+    const { data: updates, error } = validateTransactionFields(filtered);
+    if (error) {
+      return res.status(400).json({ message: error });
+    }
+
+    const updatedTransaction = await Transaction.findOneAndUpdate(
+      { _id: transaction._id, userId: authUserId },
       { $set: updates },
       { new: true, runValidators: true }
     );
+
+    if (!updatedTransaction) {
+      return res.status(404).json({ message: "Transaksi tidak ditemukan" });
+    }
 
     res.status(200).json(updatedTransaction);
   } catch (error) {
