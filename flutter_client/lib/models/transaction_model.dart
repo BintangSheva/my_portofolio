@@ -18,6 +18,31 @@ class TransactionModel {
   bool get isIncome =>
       type == 'income' || category == 'income' || category == 'Pemasukan';
 
+  static Map<String, dynamic> toCreatePayload({
+    required String name,
+    required double amount,
+    required DateTime date,
+    required String type,
+    String? category,
+  }) {
+    final formattedDate =
+        '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+    final payload = <String, dynamic>{
+      'name': name.trim(),
+      'amount': amount,
+      'date': formattedDate,
+      'type': type,
+    };
+
+    final cleanCategory = category?.trim() ?? '';
+    if (cleanCategory.isNotEmpty) {
+      payload['category'] = cleanCategory;
+    }
+
+    return payload;
+  }
+
   factory TransactionModel.fromJson(Map<String, dynamic> json) {
     final rawType = json['type']?.toString().trim() ?? '';
     final rawCategory = json['category']?.toString().trim() ?? '';

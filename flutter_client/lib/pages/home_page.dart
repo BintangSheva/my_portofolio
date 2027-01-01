@@ -4,6 +4,7 @@ import '../models/goal_model.dart';
 import '../models/transaction_model.dart';
 import '../services/api_client.dart';
 import '../services/goal_service.dart';
+import '../services/transaction_service.dart';
 import '../state/auth_controller.dart';
 import 'dashboard_page.dart';
 import 'planner_page.dart';
@@ -26,6 +27,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   late final GoalService _goalService;
+  late final TransactionService _transactionService;
 
   int _selectedIndex = 0;
   bool _isLoading = true;
@@ -37,6 +39,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _goalService = GoalService(widget.apiClient);
+    _transactionService = TransactionService(widget.apiClient);
     _loadData();
   }
 
@@ -49,17 +52,11 @@ class _HomePageState extends State<HomePage> {
     try {
       final results = await Future.wait([
         _goalService.fetchGoals(),
-        widget.apiClient.get('/api/transactions'),
+        _transactionService.getTransactions(),
       ]);
 
       final goals = results[0] as List<GoalModel>;
-      final rawTransactions = results[1];
-      final transactions = rawTransactions is List
-          ? rawTransactions
-              .whereType<Map<String, dynamic>>()
-              .map(TransactionModel.fromJson)
-              .toList()
-          : <TransactionModel>[];
+      final transactions = results[1] as List<TransactionModel>;
 
       if (!mounted) return;
       setState(() {
@@ -190,6 +187,7 @@ class _HomePageState extends State<HomePage> {
       case 2:
         return TransactionsPage(
           transactions: _transactions,
+          transactionService: _transactionService,
           onRefresh: _loadData,
         );
       default:
