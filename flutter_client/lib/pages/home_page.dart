@@ -3,7 +3,12 @@ import 'package:flutter/material.dart';
 import '../models/goal_model.dart';
 import '../models/transaction_model.dart';
 import '../services/api_client.dart';
+import '../services/goal_service.dart';
 import '../state/auth_controller.dart';
+import 'dashboard_page.dart';
+import 'planner_page.dart';
+import 'settings_page.dart';
+import 'transactions_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({
@@ -20,6 +25,9 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  late final GoalService _goalService;
+
+  int _selectedIndex = 0;
   bool _isLoading = true;
   String? _errorMessage;
   List<GoalModel> _goals = const [];
@@ -28,6 +36,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    _goalService = GoalService(widget.apiClient);
     _loadData();
   }
 
@@ -39,20 +48,12 @@ class _HomePageState extends State<HomePage> {
 
     try {
       final results = await Future.wait([
-        widget.apiClient.get('/api/goals'),
+        _goalService.fetchGoals(),
         widget.apiClient.get('/api/transactions'),
       ]);
 
-      final rawGoals = results[0];
+      final goals = results[0] as List<GoalModel>;
       final rawTransactions = results[1];
-
-      final goals = rawGoals is List
-          ? rawGoals
-              .whereType<Map<String, dynamic>>()
-              .map(GoalModel.fromJson)
-              .toList()
-          : <GoalModel>[];
-
       final transactions = rawTransactions is List
           ? rawTransactions
               .whereType<Map<String, dynamic>>()
@@ -84,53 +85,70 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  String _formatRupiah(double value) {
-    final rounded = value.round();
-    final absStr = rounded.abs().toString();
-    final buffer = StringBuffer();
-    for (var i = 0; i < absStr.length; i++) {
-      if (i > 0 && (absStr.length - i) % 3 == 0) {
-        buffer.write('.');
-      }
-      buffer.write(absStr[i]);
+  String get _pageTitle {
+    switch (_selectedIndex) {
+      case 0:
+        return 'Dashboard';
+      case 1:
+        return 'Planner / Goals';
+      case 2:
+        return 'Transactions';
+      case 3:
+        return 'Settings';
+      default:
+        return 'FinMate';
     }
-    return rounded < 0 ? '-Rp ${buffer.toString()}' : 'Rp ${buffer.toString()}';
-  }
-
-  String _formatDate(DateTime? date) {
-    if (date == null) return '-';
-    final day = date.day.toString().padLeft(2, '0');
-    final month = date.month.toString().padLeft(2, '0');
-    return '$day/$month/${date.year}';
   }
 
   @override
   Widget build(BuildContext context) {
-    final userName = widget.authController.displayName;
-
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          userName != null ? 'FinMate • $userName' : 'FinMate',
-        ),
+        title: Text(_pageTitle),
         actions: [
-          IconButton(
-            onPressed: _isLoading ? null : _loadData,
-            tooltip: 'Muat ulang',
-            icon: const Icon(Icons.refresh),
-          ),
-          IconButton(
-            onPressed: () => widget.authController.logout(),
-            tooltip: 'Logout',
-            icon: const Icon(Icons.logout),
-          ),
+          if (_selectedIndex != 3)
+            IconButton(
+              onPressed: _isLoading ? null : _loadData,
+              tooltip: 'Muat ulang',
+              icon: const Icon(Icons.refresh),
+            ),
         ],
       ),
       body: _buildBody(),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard),
+            label: 'Dashboard',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.flag_outlined),
+            selectedIcon: Icon(Icons.flag),
+            label: 'Goals',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: 'Transactions',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings),
+            label: 'Settings',
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildBody() {
+    if (_selectedIndex == 3) {
+      return SettingsPage(authController: widget.authController);
+    }
+
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -144,10 +162,7 @@ class _HomePageState extends State<HomePage> {
             children: [
               const Icon(Icons.error_outline, size: 48, color: Colors.red),
               const SizedBox(height: 12),
-              Text(
-                _errorMessage!,
-                textAlign: TextAlign.center,
-              ),
+              Text(_errorMessage!, textAlign: TextAlign.center),
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: _loadData,
@@ -159,101 +174,26 @@ class _HomePageState extends State<HomePage> {
       );
     }
 
-    return RefreshIndicator(
-      onRefresh: _loadData,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _buildSectionHeader('Goals (${_goals.length})'),
-          const SizedBox(height: 8),
-          if (_goals.isEmpty)
-            _buildEmptyCard('Belum ada goal.')
-          else
-            ..._goals.map(_buildGoalCard),
-          const SizedBox(height: 24),
-          _buildSectionHeader('Transactions (${_transactions.length})'),
-          const SizedBox(height: 8),
-          if (_transactions.isEmpty)
-            _buildEmptyCard('Belum ada transaksi.')
-          else
-            ..._transactions.map(_buildTransactionTile),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSectionHeader(String title) {
-    return Text(
-      title,
-      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-    );
-  }
-
-  Widget _buildEmptyCard(String message) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(message),
-            TextButton(
-              onPressed: _loadData,
-              child: const Text('Muat Ulang'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildGoalCard(GoalModel goal) {
-    final percent = (goal.progress * 100).round();
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    goal.title.isEmpty ? 'Tanpa Judul' : goal.title,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-                Text(goal.category.toUpperCase()),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${_formatRupiah(goal.currentAmount)} / ${_formatRupiah(goal.targetAmount)} ($percent%)',
-            ),
-            const SizedBox(height: 6),
-            LinearProgressIndicator(value: goal.progress),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTransactionTile(TransactionModel transaction) {
-    final color = transaction.isIncome ? Colors.green.shade700 : Colors.red.shade700;
-    final prefix = transaction.isIncome ? '+' : '-';
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        title: Text(transaction.name.isEmpty ? 'Transaksi' : transaction.name),
-        subtitle: Text('${transaction.category} • ${_formatDate(transaction.date)}'),
-        trailing: Text(
-          '$prefix ${_formatRupiah(transaction.amount)}',
-          style: TextStyle(fontWeight: FontWeight.w600, color: color),
-        ),
-      ),
-    );
+    switch (_selectedIndex) {
+      case 0:
+        return DashboardPage(
+          goals: _goals,
+          transactions: _transactions,
+          onRefresh: _loadData,
+        );
+      case 1:
+        return PlannerPage(
+          goals: _goals,
+          goalService: _goalService,
+          onRefresh: _loadData,
+        );
+      case 2:
+        return TransactionsPage(
+          transactions: _transactions,
+          onRefresh: _loadData,
+        );
+      default:
+        return const SizedBox.shrink();
+    }
   }
 }

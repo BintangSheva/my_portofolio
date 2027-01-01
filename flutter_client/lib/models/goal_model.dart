@@ -40,6 +40,34 @@ class GoalModel {
     return (currentAmount / targetAmount).clamp(0.0, 1.0);
   }
 
+  static Map<String, dynamic> toCreatePayload({
+    required String title,
+    required double targetAmount,
+    String? deadline,
+    String? category,
+    String? color,
+    String? icon,
+  }) {
+    final payload = <String, dynamic>{
+      'title': title.trim(),
+      'targetAmount': targetAmount,
+    };
+
+    final cleanDeadline = deadline?.trim() ?? '';
+    if (cleanDeadline.isNotEmpty) payload['deadline'] = cleanDeadline;
+
+    final cleanCategory = category?.trim() ?? '';
+    if (cleanCategory.isNotEmpty) payload['category'] = cleanCategory;
+
+    final cleanColor = color?.trim() ?? '';
+    if (cleanColor.isNotEmpty) payload['color'] = cleanColor;
+
+    final cleanIcon = icon?.trim() ?? '';
+    if (cleanIcon.isNotEmpty) payload['icon'] = cleanIcon;
+
+    return payload;
+  }
+
   factory GoalModel.fromJson(Map<String, dynamic> json) {
     final rawHistory = json['history'];
     final historyItems = rawHistory is List

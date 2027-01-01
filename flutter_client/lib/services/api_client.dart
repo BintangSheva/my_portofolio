@@ -63,6 +63,36 @@ class ApiClient {
     );
   }
 
+  Future<dynamic> put(
+    String path, {
+    Map<String, dynamic>? body,
+    bool requiresAuth = true,
+  }) async {
+    final headers = await _buildHeaders(
+      requiresAuth: requiresAuth,
+      hasJsonBody: true,
+    );
+    return _send(
+      () => _httpClient.put(
+        AppConfig.uri(path),
+        headers: headers,
+        body: body != null ? jsonEncode(body) : null,
+      ),
+      requiresAuth: requiresAuth,
+    );
+  }
+
+  Future<dynamic> delete(
+    String path, {
+    bool requiresAuth = true,
+  }) async {
+    final headers = await _buildHeaders(requiresAuth: requiresAuth);
+    return _send(
+      () => _httpClient.delete(AppConfig.uri(path), headers: headers),
+      requiresAuth: requiresAuth,
+    );
+  }
+
   Future<Map<String, String>> _buildHeaders({
     required bool requiresAuth,
     bool hasJsonBody = false,
